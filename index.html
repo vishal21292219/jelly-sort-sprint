@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Jelly Sort Sprint — Cute Color Sort Puzzle</title>
+<meta name="description" content="Sort the jellies! A juicy color-sort puzzle with 120 levels, a daily puzzle and an arcade Sprint mode. Free, no install.">
+<meta name="theme-color" content="#ffd6e8">
+<meta property="og:title" content="Jelly Sort Sprint">
+<meta property="og:description" content="Sort the jellies. Beat the clock. Can you 3-star every level?">
+<meta property="og:image" content="https://vishal21292219.github.io/jelly-sort-sprint/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<div id="app">
+  <div id="bg"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="stage"></div>
+
+  <!-- ============ HOME ============ -->
+  <section id="home" class="screen on">
+    <div class="topbar">
+      <div class="coin-pill"><span class="coin"></span><b class="coins">0</b></div>
+      <div class="topbar-r">
+        <button class="round-btn" id="shopBtn" aria-label="Shop"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1.2 11.2a1 1 0 0 1-1 .8H7.2a1 1 0 0 1-1-.8zM9 8V6a3 3 0 0 1 6 0v2"/></svg></button>
+        <button class="round-btn" id="settingsBtn" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
+      </div>
+    </div>
+    <div class="logo">
+      <div class="logo-jellies" id="logoJellies"></div>
+      <h1><span class="l1">Jelly Sort</span><span class="l2">Sprint</span></h1>
+    </div>
+    <div class="menu">
+      <button class="big-btn primary" id="playClassic"><span class="bb-title">Play</span><span class="bb-sub" id="classicSub">Level 1</span></button>
+      <div class="menu-row">
+        <button class="big-btn sprint" id="playSprint"><span class="bb-ico">⚡</span><span class="bb-title">Sprint</span><span class="bb-sub" id="sprintSub">Best 0</span></button>
+        <button class="big-btn daily" id="playDaily"><span class="bb-ico">📅</span><span class="bb-title">Daily</span><span class="bb-sub" id="dailySub">New!</span></button>
+      </div>
+      <button class="link-btn" id="openMap">⭐ <b id="totalStars">0</b> stars · All levels</button>
+    </div>
+  </section>
+
+  <!-- ============ MAP ============ -->
+  <section id="map" class="screen">
+    <div class="topbar">
+      <button class="round-btn" id="mapBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h2 class="screen-title">Levels</h2>
+      <div class="coin-pill"><span class="coin"></span><b class="coins">0</b></div>
+    </div>
+    <div class="map-scroll" id="mapScroll"></div>
+  </section>
+
+  <!-- ============ PLAY HUD ============ -->
+  <section id="play" class="screen">
+    <header class="hud">
+      <button class="round-btn" id="pauseBtn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/></svg></button>
+      <div class="hud-mid">
+        <div class="lvl-pill"><span class="mode" id="modeTag">CLASSIC</span><b id="lvlLabel">Level 1</b></div>
+        <div class="stars-track" id="starTrack"><div class="fill" id="timerFill"></div><span class="s s3">★</span><span class="s s2">★</span><span class="s s1">★</span></div>
+        <div class="score-line" id="scoreLine">Best <b id="bestLine">0</b></div>
+      </div>
+      <div class="coin-pill"><span class="coin"></span><b class="coins">0</b></div>
+    </header>
+    <div class="hint" id="hint"></div>
+    <footer class="tools" id="tools">
+      <button class="tool" id="undoBtn"><svg viewBox="0 0 24 24"><path d="M9 7H4V2M4.5 7A8 8 0 1 1 4 13"/></svg><span>Undo</span><em id="undoCount">3</em></button>
+      <button class="tool" id="restartBtn"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg><span>Restart</span></button>
+      <button class="tool" id="tubeBtn"><svg viewBox="0 0 24 24"><path d="M8 3v14a4 4 0 0 0 8 0V3M6 3h12M12 9v6M9 12h6"/></svg><span>+ Tube</span><em id="tubeCount">1</em></button>
+    </footer>
+    <div class="pointer" id="pointer"><svg viewBox="0 0 64 64"><path d="M26 8a5 5 0 0 1 10 0v20l12 3a6 6 0 0 1 4.5 7l-3 14A8 8 0 0 1 41.6 58H30a8 8 0 0 1-6.3-3L12 40a4.5 4.5 0 0 1 6.6-6L26 41z" fill="#fff" stroke="#3b2466" stroke-width="3" stroke-linejoin="round"/></svg></div>
+  </section>
+
+  <!-- ============ MODALS ============ -->
+  <div class="modal" id="winModal">
+    <div class="card">
+      <div class="ribbon" id="winTitle">Level Clear!</div>
+      <div class="win-stars" id="winStars"><i>★</i><i>★</i><i>★</i></div>
+      <div class="stats">
+        <div><small>Time</small><b id="winTime">0s</b></div>
+        <div><small>Moves</small><b id="winMoves">0</b></div>
+      </div>
+      <div class="reward"><span class="coin"></span><b id="winCoins">+0</b></div>
+      <button class="big-btn primary" id="winNext"><span class="bb-title">Next Level</span></button>
+      <div class="row-btns"><button class="ghost-btn" id="winMap">Levels</button><button class="ghost-btn" id="winShare">Challenge a friend</button></div>
+    </div>
+  </div>
+
+  <div class="modal" id="overModal">
+    <div class="card">
+      <div class="ribbon pink" id="overTitle">Sprint Over</div>
+      <div class="big-score" id="overScore">0</div>
+      <div class="new-best" id="overBest">NEW BEST!</div>
+      <div class="stats"><div><small>Pops</small><b id="overClears">0</b></div><div><small>Best</small><b id="overBestVal">0</b></div></div>
+      <div class="reward"><span class="coin"></span><b id="overCoins">+0</b></div>
+      <button class="big-btn sprint" id="overRetry"><span class="bb-title">Play Again</span></button>
+      <div class="row-btns"><button class="ghost-btn" id="overHome">Home</button><button class="ghost-btn" id="overShare">Share score</button></div>
+    </div>
+  </div>
+
+  <div class="modal" id="pauseModal">
+    <div class="card">
+      <div class="ribbon">Paused</div>
+      <button class="big-btn primary" id="resumeBtn"><span class="bb-title">Resume</span></button>
+      <div class="row-btns"><button class="ghost-btn" id="pauseRestart">Restart</button><button class="ghost-btn" id="pauseHome">Home</button></div>
+    </div>
+  </div>
+
+  <div class="modal" id="shopModal">
+    <div class="card wide">
+      <button class="close-x" data-close>✕</button>
+      <div class="ribbon">Jelly Shop</div>
+      <div class="shop-coins"><span class="coin"></span><b class="coins">0</b></div>
+      <div class="skins" id="skins"></div>
+      <p class="fine">Earn coins by clearing levels, Daily puzzles and Sprint runs.</p>
+    </div>
+  </div>
+
+  <div class="modal" id="settingsModal">
+    <div class="card">
+      <button class="close-x" data-close>✕</button>
+      <div class="ribbon">Settings</div>
+      <label class="toggle"><span>Sound</span><input type="checkbox" id="setSound"><i></i></label>
+      <label class="toggle"><span>Music</span><input type="checkbox" id="setMusic"><i></i></label>
+      <label class="toggle"><span>Vibration</span><input type="checkbox" id="setHaptics"><i></i></label>
+      <p class="fine">Jelly Sort Sprint · v1.0</p>
+    </div>
+  </div>
+
+  <div class="modal" id="sprintIntro">
+    <div class="card">
+      <div class="ribbon pink">Sprint Mode</div>
+      <ul class="how">
+        <li><b>Tap a tube</b> to drop the jelly in</li>
+        <li><b>4 same jellies</b> in a tube = POP!</li>
+        <li>Beat the <b>fuse</b> or it drops by itself</li>
+        <li>Tap <b>HOLD</b> to save a jelly for later</li>
+        <li>All tubes full = game over</li>
+      </ul>
+      <button class="big-btn sprint" id="sprintGo"><span class="bb-title">Let's go!</span></button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+</div>
+<script src="levels.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
