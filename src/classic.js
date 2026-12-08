@@ -120,6 +120,7 @@ export class Classic {
   spend(kind) {
     if (save[kind] > 0) { save[kind]--; persist(); return true; }
     if (save.coins >= PRICE[kind]) { save.coins -= PRICE[kind]; persist(); sfx.coin(); return true; }
+    if (this.app.ui.offerReward?.(kind)) return false; // optional rewarded ad (portal builds only)
     this.app.ui.toast(`Need ${PRICE[kind]} coins`); sfx.bad(); return false;
   }
   undo() {

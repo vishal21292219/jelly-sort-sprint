@@ -1,12 +1,13 @@
 // All sound is synthesized: zero asset weight, no licensing questions.
 let ac = null, master = null, musicBus = null, sfxBus = null;
 const settings = { sound: true, music: true };
+let muted = false; // hard mute: portal ads / portal mute setting — overrides sound+music toggles
 
 function ctx() {
   if (!ac) {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
     ac = new AC();
-    master = ac.createGain(); master.gain.value = .9; master.connect(ac.destination);
+    master = ac.createGain(); master.gain.value = muted ? 0 : .9; master.connect(ac.destination);
     sfxBus = ac.createGain(); sfxBus.connect(master);
     musicBus = ac.createGain(); musicBus.gain.value = settings.music ? .32 : 0; musicBus.connect(master);
   }
@@ -71,4 +72,6 @@ export function setAudio({ sound, music }) {
   if (sound != null) settings.sound = sound;
   if (music != null) { settings.music = music; if (musicBus) musicBus.gain.value = music ? .32 : 0; }
 }
+/** Silence everything (ads, portal mute) without touching the player's own toggles. */
+export function setMuted(on) { muted = !!on; if (master) master.gain.value = muted ? 0 : .9; }
 export function unlockAudio() { ctx(); startMusic(); }

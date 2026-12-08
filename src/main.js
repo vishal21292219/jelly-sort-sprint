@@ -4,8 +4,9 @@ import { FX } from './fx.js';
 import { updateTweens } from './tween.js';
 import { Classic, PRICE } from './classic.js';
 import { Sprint } from './sprint.js';
-import { save, persist, totalStars, todayKey, haptic } from './save.js';
-import { sfx, setAudio, unlockAudio } from './audio.js';
+import { save, initSave, persist, totalStars, todayKey, haptic } from './save.js';
+import { sfx, setAudio, setMuted, unlockAudio } from './audio.js';
+import { Platform } from './platform.js';
 import { COLORS, SKINS, drawBall } from './art.js';
 import { dailyLevel, solve } from './gen.js';
 
@@ -19,10 +20,14 @@ const CHAPTERS = [
   { name: 'Cocoa Canyon', bg: ['#f7e6da', '#efd5c6', '#e2bfae'], col: 'linear-gradient(90deg,#b0723a,#e8590c)' },
 ];
 const PER_CH = 20;
-const Ads = window.JellyAds || { interstitial: async () => {} }; // portal SDK hook (CrazyGames/Poki/AdMob)
 
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
+
+/* ================= Platform + save ================= */
+await Platform.init();
+Platform.loadingStart();
+initSave(Platform.storage);
 
 /* ================= Pixi ================= */
 await document.fonts.load('700 20px Fredoka').catch(() => {});
@@ -121,6 +126,7 @@ function playClassic(n) {
   show('play'); refresh();
   const lvl = LEVELS[(n - 1) % LEVELS.length];
   classic.start(lvl, { n });
+  Platform.gameplay(true);
   $$('.stars-track .s').forEach(s => s.classList.remove('off'));
   if (n === 1 && !save.tut.classic) startTutorial();
   else hint(lvl.h ? 'Sleepy jellies wake up when they reach the top 😴' : n === 2 ? 'Only the same color stacks — or use an empty tube' : n <= 4 ? 'Faster solve = more stars ⭐' : '');
@@ -138,6 +144,7 @@ function playDaily() {
   const d = new Date(); $('#lvlLabel').textContent = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   show('play'); refresh();
   classic.start(lvl, { daily: key });
+  Platform.gameplay(true);
   $$('.stars-track .s').forEach(s => s.classList.remove('off'));
   hint(lvl.h ? 'Mystery Daily! Sleepy jellies wake at the top 😴' : 'One puzzle a day — keep your streak 🔥');
 }
@@ -151,6 +158,7 @@ function classicHud() {
 }
 
 app.onClassicWin = async ({ stars, coins, time, moves }) => {
+  Platform.gameplay(false);
   const daily = classic.meta.daily;
   let earned = coins, title = ['', 'Level Clear!', 'Great Sort!', 'Perfect!'][stars];
   if (daily) {
@@ -166,6 +174,7 @@ app.onClassicWin = async ({ stars, coins, time, moves }) => {
     save.stars[n] = Math.max(save.stars[n] || 0, stars);
     if (n >= save.level) save.level = n + 1;
     if (!save.tut.classic) save.tut.classic = true;
+    if (n % PER_CH === 0 && stars === 3) Platform.happytime(); // perfect chapter finale
   }
   save.coins += earned; persist();
   $('#winTitle').textContent = title;
@@ -187,13 +196,37 @@ $('#winNext').onclick = async () => {
   sfx.ui(); modal('winModal', false);
   if (classic.meta.daily) return goHome();
   const n = classic.meta.n + 1;
-  if (n > 6 && (n - 1) % 3 === 0) await Ads.interstitial();
+  if (n > 6 && (n - 1) % 3 === 0) await Platform.midgame(); // between levels only; SDK enforces its own cooldown
   playClassic(n);
 };
 $('#winMap').onclick = () => { sfx.ui(); modal('winModal', false); openMap(); };
 $('#winShare').onclick = () => share(classic.meta.daily
   ? `I solved today's Jelly Sort daily in ${classic.elapsed.toFixed(1)}s 🔥${save.streak} streak. Your turn!`
   : `I cleared Jelly Sort level ${classic.meta.n} in ${classic.elapsed.toFixed(1)}s ⭐ Can you beat it?`);
+
+/* Rewarded ad: only offered when the player is out of a booster AND can't afford it. Optional, clearly labelled. */
+const REWARD = { undo: { ico: '↩️', name: 'Undo' }, tube: { ico: '🧪', name: 'Extra Tube' } };
+let rewardKind = null;
+app.ui.offerReward = kind => {
+  if (!Platform.hasAds) return false;
+  rewardKind = kind;
+  $('#rewardIco').textContent = REWARD[kind].ico;
+  $('#rewardTxt').textContent = `Out of coins! Watch a short video to get 1 free ${REWARD[kind].name}?`;
+  $('#rewardWatch').disabled = false;
+  freeze(); modal('rewardModal'); sfx.ui();
+  return true;
+};
+$('#rewardNo').onclick = () => { sfx.ui(); modal('rewardModal', false); thaw(); rewardKind = null; };
+$('#rewardWatch').onclick = async () => {
+  const kind = rewardKind; if (!kind) return;
+  $('#rewardWatch').disabled = true;
+  const ok = await Platform.rewarded();
+  modal('rewardModal', false); thaw(); rewardKind = null;
+  if (!ok) { toast('Video unavailable right now — try again later'); return; }
+  save[kind]++; persist(); sfx.reveal(); toast(`+1 ${REWARD[kind].name}!`);
+  kind === 'undo' ? classic.undo() : classic.addTube();
+  refresh();
+};
 
 $('#undoBtn').onclick = () => { classic.undo(); refresh(); };
 $('#tubeBtn').onclick = () => { classic.addTube(); refresh(); };
@@ -231,16 +264,19 @@ app.ui.onClassicMoved = () => { tut.next = null; tutorialStep(); };
 
 /* ================= Sprint ================= */
 function playSprint() {
-  if (!save.tut.sprint) { modal('sprintIntro'); return; }
+  if (!save.tut.sprint) { Platform.gameplay(false); modal('sprintIntro'); return; }
   app.mode = 'sprint'; app.ctrl = sprint; app.paused = false;
   $('#play').classList.add('sprint-mode');
   setBg(CHAPTERS[1]);
   $('#modeTag').textContent = 'SPRINT'; $('#modeTag').style.background = 'linear-gradient(90deg,#ff5f7e,#ff8a00)';
   show('play'); refresh(); hint('');
   sprint.start();
+  Platform.gameplay(true);
 }
 $('#sprintGo').onclick = () => { sfx.ui(); save.tut.sprint = true; persist(); modal('sprintIntro', false); playSprint(); };
 app.onSprintOver = ({ score, newBest, best, coins, clears }) => {
+  Platform.gameplay(false);
+  if (newBest && score > 0) Platform.happytime();
   save.sprintBest = best; save.coins += coins; persist();
   $('#overScore').textContent = score.toLocaleString();
   $('#overBest').classList.toggle('on', newBest && score > 0);
@@ -250,23 +286,26 @@ app.onSprintOver = ({ score, newBest, best, coins, clears }) => {
   modal('overModal'); setCoins(true); if (coins) sfx.coin();
   if (newBest && score > 0) fx.confetti(app.W, app.H, [0xff4757, 0xffd32a, 0xff9f43, 0xf472b6]);
 };
-$('#overRetry').onclick = () => { sfx.ui(); modal('overModal', false); sprint.stop(); playSprint(); };
+$('#overRetry').onclick = async () => { sfx.ui(); modal('overModal', false); sprint.stop(); await Platform.midgame(); playSprint(); };
 $('#overHome').onclick = () => { sfx.ui(); modal('overModal', false); goHome(); };
 $('#overShare').onclick = () => share(`I scored ${sprint.score.toLocaleString()} in Jelly Sort Sprint ⚡ Beat that!`);
 
 /* ================= Pause / navigation ================= */
 let pausedAt = 0;
-$('#pauseBtn').onclick = () => { sfx.ui(); app.paused = true; pausedAt = performance.now(); modal('pauseModal'); };
-$('#resumeBtn').onclick = () => {
-  sfx.ui(); modal('pauseModal', false); app.paused = false;
+function freeze() { if (app.paused) return false; app.paused = true; pausedAt = performance.now(); return true; }
+function thaw() {
+  if (!app.paused) return; app.paused = false;
   if (app.mode === 'classic' && classic.startT) classic.startT += performance.now() - pausedAt;
-};
+}
+$('#pauseBtn').onclick = () => { sfx.ui(); freeze(); Platform.gameplay(false); modal('pauseModal'); };
+$('#resumeBtn').onclick = () => { sfx.ui(); modal('pauseModal', false); thaw(); Platform.gameplay(true); };
 $('#pauseRestart').onclick = () => {
   sfx.ui(); modal('pauseModal', false); app.paused = false;
   if (app.mode === 'sprint') { sprint.stop(); playSprint(); } else classic.meta.daily ? playDaily() : playClassic(classic.meta.n);
 };
 $('#pauseHome').onclick = () => { sfx.ui(); modal('pauseModal', false); goHome(); };
 function goHome() {
+  Platform.gameplay(false);
   if (app.mode === 'sprint') sprint.stop();
   app.mode = null; app.ctrl = null; app.paused = false; tut.on = false;
   $('#pointer').classList.remove('on'); hint('');
@@ -275,6 +314,7 @@ function goHome() {
 
 /* ================= Map ================= */
 function openMap() {
+  Platform.gameplay(false);
   setBg(CHAPTERS[0]);
   const box = $('#mapScroll'); box.innerHTML = '';
   CHAPTERS.forEach((ch, ci) => {
@@ -338,11 +378,27 @@ async function share(text) {
 }
 
 setAudio({ sound: save.sound, music: save.music });
-window.addEventListener('pointerdown', () => unlockAudio(), { once: true });
+setMuted(Platform.sdkMuted);
+Platform.onSettings(() => setMuted(Platform.sdkMuted));
+// Ads: freeze the game + silence; restore afterwards (respecting the portal mute setting).
+let adFroze = false;
+Platform.bind({
+  pause: () => { adFroze = freeze(); },
+  resume: () => { if (adFroze) thaw(); adFroze = false; },
+  mute: on => setMuted(on || Platform.sdkMuted),
+});
+const unlock = () => unlockAudio();
+window.addEventListener('pointerdown', unlock, { once: true });
+window.addEventListener('touchend', unlock, { once: true }); // iOS needs resume() inside a touchend/click
+if (!Platform.canShare) $$('#winShare, #overShare').forEach(b => b.style.display = 'none');
 refresh(); show('home');
+Platform.loadingStop();
 
 // test hook for automated play-testing
 window.__jelly = {
   app, classic, sprint, save, playClassic, playSprint, playDaily, openMap, solve,
   step(ms = 16) { updateTweens(ms); board.tick(ms); fx.update(ms); if (!app.paused && app.ctrl) app.ctrl.tick(ms); },
+  // deterministic capture (tools/record.mjs): stop the rAF ticker, then advance + render exactly `ms` per frame
+  manual() { pixi.ticker.stop(); },
+  frame(ms) { this.step(ms); if (app.mode === 'classic') classicHud(); pixi.renderer.render(pixi.stage); },
 };

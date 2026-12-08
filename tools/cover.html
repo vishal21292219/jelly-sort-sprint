@@ -1,0 +1,126 @@
+<!doctype html>
+<!-- Store cover composer. Usage: cover.html?w=1920&h=1080  (rendered headless by tools/make-covers.mjs) -->
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&display=block" rel="stylesheet">
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style></head>
+<body><canvas id="c"></canvas>
+<script type="module">
+import { COLORS, drawBall, drawMystery, drawTube, drawShadow } from '../src/art.js';
+const q = new URLSearchParams(location.search);
+const W = +q.get('w') || 1920, H = +q.get('h') || 1080;
+const cv = document.getElementById('c'); cv.width = W; cv.height = H;
+const g = cv.getContext('2d');
+await document.fonts.load('700 80px Fredoka');
+const S = Math.min(W, H) / 1080;           // global scale
+const land = W / H > 1.3, port = H / W > 1.3;
+
+// deterministic sparkle RNG
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+/* ---------- background: candy sky ---------- */
+const bg = g.createLinearGradient(0, 0, W * .3, H);
+bg.addColorStop(0, '#ffd9ec'); bg.addColorStop(.55, '#e9d3ff'); bg.addColorStop(1, '#b9a6ff');
+g.fillStyle = bg; g.fillRect(0, 0, W, H);
+const glow = (x, y, r, c) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, c); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); };
+glow(W * .5, H * (port ? .62 : .58), Math.max(W, H) * .55, 'rgba(255,255,255,.75)');
+glow(W * .08, H * .12, 380 * S, 'rgba(255,140,200,.45)');
+glow(W * .95, H * .9, 460 * S, 'rgba(130,110,255,.45)');
+// bokeh dots
+for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(255,255,255,${.12 + rnd() * .25})`; g.beginPath(); g.arc(rnd() * W, rnd() * H, (8 + rnd() * 40) * S, 0, 7); g.fill(); }
+
+/* ---------- helpers ---------- */
+const ball = (c, x, y, d, face = 'happy', rot = 0) => {
+  const img = c === 'm' ? drawMystery(Math.round(d)) : drawBall(COLORS[c], Math.round(d), face);
+  g.save(); g.translate(x, y); g.rotate(rot); g.drawImage(img, -d / 2, -d / 2, d, d); g.restore();
+};
+function tube(cx, baseY, tw, stack, opts = {}) {
+  const b = tw * .86, gap = b * 1.0, th = tw * .55 + 4 * gap + tw * .12;
+  const top = baseY - th;
+  const sh = drawShadow(tw); g.drawImage(sh, cx - sh.width / 2, baseY - sh.height * .45);
+  const back = drawTube(tw, th, 'back'), front = drawTube(tw, th, 'front');
+  const pad = (back.width - tw) / 2;
+  g.drawImage(back, cx - tw / 2 - pad, top - pad);
+  stack.forEach((c, k) => {
+    const y = baseY - tw * .12 - b / 2 - k * gap - tw * .02;
+    const face = opts.faces?.[k] || (k === stack.length - 1 ? 'excited' : 'happy');
+    ball(c, cx, y, b, face);
+  });
+  g.drawImage(front, cx - tw / 2 - pad, top - pad);
+  return { top, th };
+}
+function sparkle(x, y, r, a = 1) {
+  g.save(); g.translate(x, y); g.globalAlpha = a; g.fillStyle = '#fff'; g.shadowColor = 'rgba(255,255,255,.9)'; g.shadowBlur = r;
+  g.beginPath(); for (let i = 0; i < 8; i++) { const ang = i * Math.PI / 4, rr = i % 2 ? r * .28 : r; g.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr); } g.closePath(); g.fill(); g.restore();
+}
+function burst(x, y, r, col) {
+  for (let i = 0; i < 14; i++) {
+    const a = i / 14 * Math.PI * 2 + .2, d = r * (.6 + (i % 3) * .2);
+    g.fillStyle = i % 2 ? col : '#fff'; g.beginPath(); g.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, r * (.07 + (i % 3) * .03), 0, 7); g.fill();
+  }
+  sparkle(x, y, r * .5);
+}
+function arcTrail(x0, y0, x1, y1, lift) {
+  g.save(); g.setLineDash([10 * S, 16 * S]); g.lineCap = 'round'; g.lineWidth = 7 * S; g.strokeStyle = 'rgba(255,255,255,.85)';
+  g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo((x0 + x1) / 2, Math.min(y0, y1) - lift, x1, y1); g.stroke(); g.restore();
+}
+
+/* ---------- title ---------- */
+function title(cx, cy, size) {
+  g.save(); g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `700 ${size}px Fredoka`;
+  const t1 = 'Jelly Sort';
+  g.shadowColor = 'rgba(160,40,120,.35)'; g.shadowBlur = size * .3; g.shadowOffsetY = size * .18;
+  g.fillStyle = '#c33f8a'; g.fillText(t1, cx, cy + size * .16);
+  g.shadowColor = 'transparent';
+  g.fillStyle = '#ff5c9b'; g.fillText(t1, cx, cy + size * .08);
+  g.lineWidth = size * .05; g.strokeStyle = '#fff'; g.lineJoin = 'round';
+  g.fillStyle = '#fff'; g.fillText(t1, cx, cy);
+  // gloss
+  const gl = g.createLinearGradient(0, cy - size * .5, 0, cy + size * .1); gl.addColorStop(0, 'rgba(255,240,250,1)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+  // "Sprint" pill
+  const s2 = size * .72; g.font = `700 ${s2}px Fredoka`;
+  const tw = g.measureText('Sprint').width + s2 * 1.0, th = s2 * 1.25;
+  g.translate(cx + size * .9, cy + size * .95); g.rotate(-.06);
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+  g.fillStyle = '#c85a00'; rr(-tw / 2, -th / 2 + s2 * .14, tw, th, s2 * .42); g.fill();
+  const pg = g.createLinearGradient(0, -th / 2, 0, th / 2); pg.addColorStop(0, '#ffb54d'); pg.addColorStop(1, '#ff7a1a');
+  g.fillStyle = pg; rr(-tw / 2, -th / 2, tw, th, s2 * .42); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.35)'; rr(-tw / 2 + s2 * .3, -th / 2 + s2 * .12, tw - s2 * .6, th * .28, th * .14); g.fill();
+  g.fillStyle = 'rgba(140,60,0,.35)'; g.fillText('Sprint', 0, s2 * .1);
+  g.fillStyle = '#fff'; g.fillText('Sprint', 0, s2 * .03);
+  g.restore();
+}
+
+/* ---------- scene ---------- */
+// tube sets: [stack bottom->top]
+const R = 0, Y = 1, B = 2, G = 3, P = 4, O = 5, PK = 7;
+// story: red tube just completed (burst), a yellow jelly hops from tube 2 into the yellow tube.
+function scene(xs, base, tw, flyD, lift, burstR) {
+  const t1 = tube(xs[0], base, tw, [R, R, R, R], { faces: ['happy', 'happy', 'excited', 'excited'] });
+  tube(xs[1], base, tw, [B, B]);
+  tube(xs[2], base, tw, [Y, Y, Y]);
+  tube(xs[3], base, tw, [G, 'm', G]);
+  const rim = t1.top + tw * .15;
+  const x0 = xs[1], x1 = xs[2], peak = rim - lift;
+  arcTrail(x0, rim, x1, rim, lift * 2);
+  ball(Y, (x0 + x1) / 2, peak - flyD * .05, flyD, 'excited', -.18);
+  burst(xs[0], rim - burstR * .7, burstR, '#ff4757');
+}
+if (land) {
+  title(W * .27, H * .4, 170 * S);
+  if (!q.has('notubes')) scene([W * .56, W * .68, W * .80, W * .92], H * .92, 128 * S, 150 * S, 120 * S, 110 * S);
+  ball(PK, W * .08, H * .85, 180 * S, 'happy', .1);
+  ball(B, W * .19, H * .9, 140 * S, 'blink', -.1);
+  ball(G, W * .29, H * .88, 110 * S, 'excited', .15);
+} else if (port) {
+  title(W * .46, H * .16, 120 * S);
+  scene([W * .2, W * .4, W * .6, W * .8], H * .86, 118 * S, 140 * S, 110 * S, 100 * S);
+  ball(PK, W * .13, H * .95, 150 * S, 'happy', .1);
+  ball(O, W * .88, H * .96, 130 * S, 'blink', -.1);
+} else {
+  title(W * .43, H * .17, 128 * S);
+  scene([W * .2, W * .4, W * .6, W * .8], H * .92, 112 * S, 120 * S, 80 * S, 90 * S);
+}
+for (let i = 0; i < 16; i++) sparkle(rnd() * W, rnd() * H * .95, (10 + rnd() * 18) * S, .5 + rnd() * .5);
+document.title = 'ready';
+</script></body></html>
